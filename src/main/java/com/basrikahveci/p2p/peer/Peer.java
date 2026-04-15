@@ -1,6 +1,7 @@
 package com.basrikahveci.p2p.peer;
 
 import com.basrikahveci.p2p.peer.network.Connection;
+import com.basrikahveci.p2p.peer.network.message.FileAttachment;
 import com.basrikahveci.p2p.peer.network.message.ping.CancelPongs;
 import com.basrikahveci.p2p.peer.network.message.ping.Ping;
 import com.basrikahveci.p2p.peer.network.message.ping.Pong;
@@ -272,6 +273,71 @@ public class Peer {
 
     private boolean isShutdown() {
         return !running;
+    }
+
+    public void handleFileAttachment(com.basrikahveci.p2p.peer.network.message.FileAttachment fileAttachment, String outputPath, Connection connection) {
+        if (isShutdown()) {
+            LOGGER.warn("File attachment from {} ignored since not running", connection.getPeerName());
+            return;
+        }
+
+        LOGGER.info("Handling file attachment: {} (size: {} bytes) from peer: {}", 
+                fileAttachment.getFileName(), fileAttachment.getFileSize(), fileAttachment.getSenderPeerName());
+        
+        try {
+            // Create received_files directory if it doesn't exist
+            java.io.File directory = new java.io.File("received_files");
+            if (!directory.exists()) {
+                directory.mkdirs();
+            }
+
+            // Write file to disk
+            java.io.FileOutputStream fos = new java.io.FileOutputStream(outputPath);
+            fos.write(fileAttachment.getFileContent());
+            fos.close();
+            
+            LOGGER.info("File saved successfully at: {}", new java.io.File(outputPath).getAbsolutePath());
+        } catch (java.io.IOException e) {
+            LOGGER.error("Error saving file attachment: {}", outputPath, e);
+        }
+    }
+
+    public void sendFileToTarget(final String targetPeerName, final String filePath, final CompletableFuture<Void> futureToNotify) {
+        if (isShutdown()) {
+            futureToNotify.completeExceptionally(new RuntimeException("Peer is not running"));
+            return;
+        }
+
+        try {
+            // Read file from disk
+            java.io.File file = new java.io.File(filePath);
+            if (!file.exists()) {
+                futureToNotify.completeExceptionally(new RuntimeException("File not found: " + filePath));
+                return;
+            }
+
+            // Read file content into byte array
+            byte[] fileContent = new byte[(int) file.length()];
+            java.io.FileInputStream fis = new java.io.FileInputStream(file);
+            fis.read(fileContent);
+            fis.close();
+
+            // Create FileAttachment message
+            FileAttachment fileAttachment = new FileAttachment(file.getName(), fileContent, config.getPeerName());
+
+            // Send to target peer
+            Connection targetConnection = connectionService.getConnection(targetPeerName);
+            if (targetConnection != null) {
+                targetConnection.send(fileAttachment);
+                LOGGER.info("File sent to {}: {} (size: {} bytes)", targetPeerName, file.getName(), fileContent.length);
+                futureToNotify.complete(null);
+            } else {
+                futureToNotify.completeExceptionally(new RuntimeException("Not connected to peer: " + targetPeerName));
+            }
+        } catch (Exception e) {
+            LOGGER.error("Error sending file to {}: {}", targetPeerName, filePath, e);
+            futureToNotify.completeExceptionally(e);
+        }
     }
 
 }

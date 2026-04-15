@@ -146,4 +146,12 @@ public class PeerHandle {
         peerEventLoopGroup.execute(() -> peer.disconnect(peerName));
     }
 
+    public CompletableFuture<Void> sendFile(final String targetPeerName, final String filePath) {
+        final CompletableFuture<Void> sendFileFuture = new CompletableFuture<>();
+
+        peerEventLoopGroup.execute(() -> peer.sendFileToTarget(targetPeerName, filePath, sendFileFuture));
+
+        return sendFileFuture;
+    }
+
 }

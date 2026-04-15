@@ -50,6 +50,16 @@ public class PeerRunner {
                 handle.disconnect(tokens[1]);
             } else if (command.equals("election")) {
                 handle.scheduleLeaderElection();
+            } else if (command.startsWith("send-file ")) {
+                final String[] tokens = command.split(" ", 3);
+                if (tokens.length < 3) {
+                    LOGGER.warn("Usage: send-file <targetPeerName> <filePath>");
+                    result = INVALID_COMMAND;
+                } else {
+                    final String targetPeerName = tokens[1];
+                    final String filePath = tokens[2];
+                    handle.sendFile(targetPeerName, filePath).whenComplete(new SendFileFutureListener(targetPeerName, filePath));
+                }
             } else {
                 result = INVALID_COMMAND;
             }
@@ -102,6 +112,27 @@ public class PeerRunner {
                 LOGGER.info("Successfully connected to {}:{}", hostToConnect, portToConnect);
             } else {
                 LOGGER.error("Connection to " + hostToConnect + ":" + portToConnect + " failed!", throwable);
+            }
+        }
+    }
+
+    private static class SendFileFutureListener implements BiConsumer<Void, Throwable> {
+
+        private final String targetPeerName;
+
+        private final String filePath;
+
+        public SendFileFutureListener(String targetPeerName, String filePath) {
+            this.targetPeerName = targetPeerName;
+            this.filePath = filePath;
+        }
+
+        @Override
+        public void accept(Void aVoid, Throwable throwable) {
+            if (throwable == null) {
+                LOGGER.info("File sent successfully to peer: {} from path: {}", targetPeerName, filePath);
+            } else {
+                LOGGER.error("Failed to send file to " + targetPeerName + " from path: " + filePath, throwable);
             }
         }
     }
